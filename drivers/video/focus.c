@@ -65,9 +65,10 @@ int focus_calc_hdtv_mode(
 	/* HDTV Hor start */
 	regs[0xb8] = 0xbe;
 	
-	/*Set up video mode to HDTV, progressive, 
-	 * and disable YUV matrix bypass */
-	regs[0x92] = 0x1a;		
+	/* Set up video mode to HDTV, progressive */
+	regs[0x92] = 0x1a;
+	/* Enable YUV matrix bypass: the GPU sends YUV in HDTV mode (as edlf/xblast) */
+	regs[0x92] |= 0x4;		
 	
 	switch (hdtv_mode) {
 		case HDTV_480p:

@@ -116,6 +116,106 @@ void DisplayXboxVersion(void)
 	
 }
 
+#ifdef FLASH
+// Xecuter 3: name the bank a 4-bit select picks (R3DUX CPLD decode, BANK_SELECT = NOT nibble)
+static void X3PrintBank(BYTE bNibble) {
+	BYTE s=(~bNibble)&0x0f;
+	if(s>=8) printk("256K bank %d", 0x10-s);
+	else if(s>=4) printk("512K bank %d%d", (7-s)*2+1, (7-s)*2+2);
+	else if(s==3 || s==0) printk("1MB bank 1234");
+	else if(s==2) printk("1MB bank 5678");
+	else printk("2MB");
+}
+
+// Xecuter 3: raw switch reading (F501) and software bank (F502)
+static void X3PrintStatus(void) {
+	BYTE bCtl, bSts;
+	if(IoInputByte(0xf500)!=0xe1) return;
+	bCtl=IoInputByte(0xf501);
+	bSts=IoInputByte(0xf502);
+	VIDEO_ATTR=0xffc8c8c8;
+	printk("X3: ");
+	VIDEO_ATTR=0xffc8c800;
+	printk("F501=%02x F502=%02x  ", bCtl, bSts);
+	if(bSts&0x80) {
+		printk("soft bank: ");
+		X3PrintBank(bSts&0x0f);
+	} else {
+		printk("switches %x: ", bCtl&0x0f);
+		X3PrintBank(bCtl&0x0f);
+	}
+	printk("\n");
+}
+#endif
+
+#ifdef HDTV_TUNER
+// Test build only: live tuning of the Conexant (1.0-1.3) registers in 480p,
+// to find why blue shows as green through an HDMI adapter.
+// D-pad up/down = register, left/right = bit, A = toggle bit, Y = undo all, B = done.
+static void HdtvFillRect(int x, int y, int w, int h, DWORD c) {
+	int i, j;
+	DWORD *fb=(DWORD *)FRAMEBUFFER_START;
+	for(j=y;j<y+h;j++) for(i=x;i<x+w;i++) fb[j*currentvideomodedetails.m_dwWidthInPixels+i]=c;
+}
+
+static void HdtvTuner(void) {
+	static const BYTE regs[]={0x2e, 0x32, 0xc6, 0xce, 0x3c, 0x3e, 0x40};
+	#define HDTV_TUNER_N (sizeof(regs)/sizeof(regs[0]))
+	BYTE orig[HDTV_TUNER_N], val[HDTV_TUNER_N];
+	int r=0, bit=7, i, change=1, y0, x0;
+	if(video_encoder!=ENCODER_CONEXANT || currentvideomodedetails.m_dwWidthInPixels!=720) return;
+	for(i=0;i<HDTV_TUNER_N;i++) orig[i]=val[i]=(BYTE)I2CTransmitByteGetReturn(0x45, regs[i]);
+	// colour bars: red, green, blue, white, grey
+	y0=currentvideomodedetails.m_dwMarginYInLinesRecommended+330;
+	x0=currentvideomodedetails.m_dwMarginXInPixelsRecommended;
+	HdtvFillRect(x0,      y0, 100, 60, 0xffff0000);
+	HdtvFillRect(x0+110,  y0, 100, 60, 0xff00ff00);
+	HdtvFillRect(x0+220,  y0, 100, 60, 0xff0000ff);
+	HdtvFillRect(x0+330,  y0, 100, 60, 0xffffffff);
+	HdtvFillRect(x0+440,  y0, 100, 60, 0xff808080);
+	VIDEO_ATTR=0xffffff00;
+	printk("HDTV TUNER  bars: red green blue white grey\n");
+	printk("Up/Down reg  Left/Right bit  A toggle  Y undo all  B done\n");
+	{
+		int ty=VIDEO_CURSOR_POSY;
+		while(1) {
+			USBGetEvents();
+			if(risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_UP)==1 && r>0) { r--; change=1; }
+			if(risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_DOWN)==1 && r<HDTV_TUNER_N-1) { r++; change=1; }
+			if(risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_LEFT)==1 && bit<7) { bit++; change=1; }
+			if(risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_RIGHT)==1 && bit>0) { bit--; change=1; }
+			if(risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A)==1) {
+				val[r]^=(1<<bit);
+				I2CWriteBytetoRegister(0x45, regs[r], val[r]);
+				change=1;
+			}
+			if(risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_D)==1) { // Y
+				for(i=0;i<HDTV_TUNER_N;i++) { val[i]=orig[i]; I2CWriteBytetoRegister(0x45, regs[i], val[i]); }
+				change=1;
+			}
+			if(risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B)==1) break;
+			if(change) {
+				BootVideoClearScreen(&jpegBackdrop, ty, ty+48);
+				VIDEO_CURSOR_POSY=ty;
+				VIDEO_CURSOR_POSX=x0*4;
+				for(i=0;i<HDTV_TUNER_N;i++) {
+					VIDEO_ATTR=(i==r)?0xffffffff:0xff909090;
+					printk("%02x=%02x%s ", regs[i], val[i], (val[i]!=orig[i])?"*":"");
+				}
+				printk("\n");
+				VIDEO_CURSOR_POSX=x0*4;
+				VIDEO_ATTR=0xffffffff;
+				printk("reg %02x bit %d (now %d)\n", regs[r], bit, (val[r]>>bit)&1);
+				change=0;
+			}
+		}
+		VIDEO_ATTR=0xffffffff;
+		VIDEO_CURSOR_POSY=ty+48;
+		VIDEO_CURSOR_POSX=x0*4;
+	}
+}
+#endif
+
 static int startCursorY = 0;
 void ClearScreen (void) {
 		BootVideoClearScreen(&jpegBackdrop, startCursorY, VIDEO_CURSOR_POSY+1);
@@ -286,9 +386,12 @@ extern void BootResetAction ( void ) {
 	printk("Based on Cromwell (C)2002-2004 Xbox Linux Team - Licensed under the GPL\n");
         printk("Danger!  Flashing option may destroy your XBOX.\n");
         printk("Now with support for *many* more FlashROMs!\n");
-	printk("See www.xbox-scene.com for help!\n");
+	printk("See xbox-scene.info or xbox-scene discord server for help!\n");
         printk("\n");
     
+#ifdef HDTV_TUNER
+	HdtvTuner();
+#endif
 	// capture title area
 	BootVideoBlit(&dwaTitleArea[0], currentvideomodedetails.m_dwWidthInPixels*4, ((DWORD *)FRAMEBUFFER_START)+(currentvideomodedetails.m_dwMarginYInLinesRecommended*currentvideomodedetails.m_dwWidthInPixels), currentvideomodedetails.m_dwWidthInPixels*4, 64);
 
@@ -384,25 +487,8 @@ extern void BootResetAction ( void ) {
 	        }
 
 //		BootEepromPrintInfo();
-		DisplayXboxVersion();
-		
-		
-#ifdef FLASH
-		{
-		OBJECT_FLASH of;
-		memset(&of,0x00,sizeof(of));
-		of.m_pbMemoryMappedStartAddress=(BYTE *)LPCFlashadress;
-		//BootFlashCopyCodeToRam();
-		BootFlashGetDescriptor(&of, (KNOWN_FLASH_TYPE *)&aknownflashtypesDefault[0]);
-		VIDEO_ATTR=0xffc8c8c8;
-		printk("Flash type: ");
-		VIDEO_ATTR=0xffc8c800;
-		printk("%s\n", of.m_szFlashDescription);
-		}
-#endif
 
 
-	
 		printk("BOOT: start USB init\n");
 		BootStartUSB();
 
@@ -426,8 +512,27 @@ extern void BootResetAction ( void ) {
 		VIDEO_CURSOR_POSX=nTempCursorX;
 		VIDEO_CURSOR_POSY=nTempCursorY;
 
+		// system info section: printed after the volatile area is cleared so it stays on screen
+		VIDEO_ATTR=0xffc8c8c8;
+		DisplayXboxVersion();
+
+#ifdef FLASH
+		{
+		OBJECT_FLASH of;
+		memset(&of,0x00,sizeof(of));
+		of.m_pbMemoryMappedStartAddress=(BYTE *)LPCFlashadress;
+		BootFlashGetDescriptor(&of, (KNOWN_FLASH_TYPE *)&aknownflashtypesDefault[0]);
+		VIDEO_ATTR=0xffc8c8c8;
+		printk("Flash: ");
+		VIDEO_ATTR=0xffc8c800;
+		printk("%s (%02x %02x)\n", of.m_szFlashDescription, of.m_bManufacturerId, of.m_bDeviceId);
+		}
+		X3PrintStatus();
+#endif
+
+		VIDEO_ATTR=0xffc8c8c8;
 		bprintf("Entering BootIdeInit()\n");
-		BootIdeInit();
+		BootIdeInit();	// prints the HDD: and DVD: lines
 		printk("\n");
 
 		nTempCursorMbrX=VIDEO_CURSOR_POSX;
@@ -533,6 +638,10 @@ extern void BootResetAction ( void ) {
 
 	temp = -1; // Nothing Choosed
   	memset(&kernel_config,0,sizeof(CONFIGENTRY));
+
+	// menu actions clear from startCursorY (ClearScreen); start below the system info so it is kept
+	VIDEO_ATTR=0xffffffff;
+	startCursorY=VIDEO_CURSOR_POSY;
 
 	FlashBIOS ();
 #if 0  		
