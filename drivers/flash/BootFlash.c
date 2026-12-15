@@ -378,7 +378,19 @@ bool BootFlashProgram( OBJECT_FLASH *pof, BYTE *pba )
 				pof->m_pbMemoryMappedStartAddress[0x5555]=0xa0;
 				pof->m_pbMemoryMappedStartAddress[dw]=pba[dwSrc]; // perform programming action
 				b=pof->m_pbMemoryMappedStartAddress[dw];  // waits until b6 is no longer toggling on each read
-				while((pof->m_pbMemoryMappedStartAddress[dw]&0x40)!=(b&0x40)) b^=0x40;
+				while(1) {
+					BYTE c=pof->m_pbMemoryMappedStartAddress[dw];
+					if(((c^b)&0x40)==0) break; // stopped toggling: done
+					if(c&0x20) { // DQ5: chip timed out (e.g. a 0 bit asked to go back to 1)
+						b=pof->m_pbMemoryMappedStartAddress[dw];
+						c=pof->m_pbMemoryMappedStartAddress[dw];
+						if((c^b)&0x40) { // still toggling: failed, reset to read mode
+							pof->m_pbMemoryMappedStartAddress[0]=0xf0;
+						}
+						break; // retry counter above reports the failing address
+					}
+					b=c;
+				}
 			}
 
 

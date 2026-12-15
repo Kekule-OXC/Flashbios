@@ -19,6 +19,8 @@
 
 #define SMC_SUBCMD_POWER_RESET 0x01
 
+void BootFlashCompare(BYTE *pbFile, DWORD dwStartOffset, DWORD dwLength);
+
 static char *banks[8]={
 	"Bank 0",
 	"Bank 1",
@@ -36,11 +38,6 @@ static char *main_menu[]={
 	"Load BIOS from Disc",
 	"Unlock HDD",
 	"Lock HDD",
-	"Flash EEPROM v1.0 (Danger!  Do not use!)",
-	"Flash EEPROM v1.1 (Danger!  Do not use!)",
-	"Flash EEPROM v1.2 / v1.3 (Danger!  Do not use!)",
-	"Flash EEPROM v1.4 / v1.5 (Danger!  Do not use!)",
-	"Flash EEPROM v1.6 (Danger!  Do not use!)",
 };
 
 int NiceMenu(char **alts, int nAlts);
@@ -48,11 +45,6 @@ void HddFlash(void);
 void UnlockHDD(void);
 void LockHDD(void);
 int CDFlash(void);
-void FlashEEPROM10(void);
-void FlashEEPROM11(void);
-void FlashEEPROM12(void);
-void FlashEEPROM14(void);
-void FlashEEPROM16(void);
 
 int FATXListDir(FATXPartition *partition, int clusterId, char **res, int reslen, char *prefix);
 int FATXFindDir(FATXPartition *partition, int clusterId, char *dir);
@@ -62,7 +54,7 @@ void FlashBIOS(void){
 	int n;
 
 	while (1) {
-		n = NiceMenu (main_menu, 10);
+		n = NiceMenu (main_menu, sizeof(main_menu)/sizeof(main_menu[0]));
 
 		switch (n) {
 		case 0:
@@ -79,21 +71,6 @@ void FlashBIOS(void){
 			break;
 		case 4:
 			LockHDD();
-			break;
-		case 5:
-			FlashEEPROM10();
-			break;
-		case 6:
-			FlashEEPROM11();
-			break;
-		case 7:
-			FlashEEPROM12();
-			break;
-		case 8:
-			FlashEEPROM14();
-			break;
-		case 9:
-			FlashEEPROM16();
 			break;
 		}
 	}
@@ -252,6 +229,8 @@ void HddFlash(){
 #endif
 
 
+		BootFlashCompare((BYTE*)0x100000,offset,fileinfo.fileSize);
+
 		if(ConfirmDialog("Are you sure you want to flash?", 1))
 		{
 			BootVideoClearScreen(&jpegBackdrop, nTempCursorY, 0xffff);//VIDEO_CURSOR_POSY+1);
@@ -397,6 +376,7 @@ selectinsert:
 	return true;
 }
 
+#if 0 // EEPROM flashing removed from the menu in 3.5
 void FlashEEPROM10(void){
 
 	// Thanks to "bunnie" for his eeprom and his checkup with MS
@@ -648,3 +628,4 @@ void FlashEEPROM16(void){
         printk("You should turn off your XBOX now...\n\n");
 }
 
+#endif

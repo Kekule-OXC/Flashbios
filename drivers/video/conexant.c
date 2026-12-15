@@ -154,7 +154,7 @@ int conexant_calc_hdtv_mode(
 	}
 	regs[ADR(0x3c)] = 0x80; // MCOMPY
 	regs[ADR(0xa0)] = pll_int; // PLL_INT
-	regs[ADR(0xc6)] = 0x98; // IN_MODE = 24 bit RGB multiplexed
+	regs[ADR(0xc6)] = 0x9c; // IN_MODE = 24 bit YUV multiplexed (GPU sends YUV in HDTV, as edlf/xblast)
 	regs[ADR(0x6c)] = 0x46; // FLD_MODE = 10, EACTIVE = 1, EN_SCART = 0, EN_REG_RD = 1
 	regs[ADR(0x9c)] = 0x00; // PLL_FRACT
 	regs[ADR(0x9e)] = 0x00; // PLL_FRACT

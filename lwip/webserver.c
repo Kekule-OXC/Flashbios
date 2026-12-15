@@ -60,10 +60,7 @@ struct http_state {
 static char http_file0[] = 
 #include "x3.html.h"
 ;
-static char http_file1[] = 
-#include "x3logo.png.h"
-;
-static char http_file2[] = 
+static char http_file2[] =
 #include "x3OK.html.h"
 ;
 static char http_file3[] = 
@@ -78,7 +75,7 @@ struct http_file {
 };
 static struct http_file http_files[6]={
 	{sizeof (http_file0) - 1, http_file0},       /* 0 */
-	{sizeof (http_file1) - 1, http_file1},       /* 1 */
+	{sizeof (http_file404) - 1, http_file404},   /* 1: was the X logo, removed in 3.5 */
 	{sizeof (http_file2) - 1, http_file2},       /* 2 */
 	{sizeof (http_file3) - 1, http_file3},       /* 3 */
 	{sizeof (http_file404) - 1, http_file404},   /* 4 */
@@ -216,8 +213,10 @@ handle_line(struct tcp_pcb *pcb, struct http_state *hs)
 
 		/* end of header empty line? */
 		if (hs->lineBuf[0] == '\0') {
-			if (hs->ispost && hs->postlen) {
+			//a 2MB image plus the multipart wrapping; refuse anything bigger
+			if (hs->ispost && hs->postlen && hs->postlen <= 0x280000)
 				hs->postdata = (char *)malloc (hs->postlen);
+			if (hs->postdata) {
 				hs->postpos = 0;
 			} else {
 				send_data(pcb, hs);
@@ -252,7 +251,7 @@ static int
 handle_post(struct http_state *hs)
 {
 	int i, ncnt = 0, blen, len;
-	char *start, *end;
+	char *start = NULL, *end = NULL;
 	char *boundary = NULL;
 
 	hs->file = http_files[5].data;
@@ -305,7 +304,7 @@ handle_post(struct http_state *hs)
 	len = end - start;
 
 
-	if (len != 256*1024 && len != 512*1024 && len != 1024*1024) {
+	if (len != 256*1024 && len != 512*1024 && len != 1024*1024 && len != 2048*1024) {
 		hs->file = http_files[3].data;
 		hs->left = http_files[3].len;
 		printk ("Illegal size, NOT flashing\n");

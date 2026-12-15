@@ -1,11 +1,11 @@
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
 <HTML>
 <HEAD>
-<TITLE>X3 FlashBIOS</TITLE>
+<TITLE>FlashBIOS 3.5</TITLE>
 <META http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
 <STYLE TYPE="text/css" MEDIA=screen>
 <!--
-  body { background-color: #ffffff; color: black; text-align: center; margin-right: 110px; background-image: url("/1"); background-repeat: no-repeat; background-position: center center; }
+  body { background-color: #ffffff; color: black; text-align: center; }
   div { color: #000033; font-size: 14px; font-family: "Helvetica Neue", Helvetica, Arial, Sans-serif; padding: 10px}
   h1 { color: #000033; font-size: 24px; font-family: "Helvetica Neue", Helvetica, Arial, Sans-serif; }
   a { color: #000088; text-decoration: none; }
@@ -16,39 +16,30 @@
 </HEAD>
 <BODY>
 
-<DIV>
- <H1>Xecuter FlashBIOS v3.0.0</H1>
-</DIV>
+<DIV><H1>FlashBIOS 3.5</H1></DIV>
 
-<DIV>
-Use the form below to update the BIOS of your modchip via
-webserver. <B>WARNING!</B> It will use the file you upload to replace
-the contents of the currently selected 1MB bank (For X2 mods it will
-simply start flashing from the beginning of bank 1 - your bios needs
-to ideally be 512k (2 x 256k) - that way if you mess up you can switch
-to bank 2 and get back to FlashBIOS v3.0.0). Make sure you have read
-all the <A TARGET="_blank"
-HREF="http://www.teamxecuter.com/flashbios/">documentation</A> before
-flashing.
-</DIV>
+<DIV>Use the form below to flash the BIOS of your modchip over the network.<BR>
+<B>WARNING!</B> The file you upload replaces the flash contents from the start of the selected bank.<BR>
+On a Xecuter 3 a 2MB image (for example PrometheOS) is written across the whole chip.<BR>
+Accepted sizes: 256KB, 512KB, 1MB and 2MB. The console powers off when flashing is done.<BR>
+See xbox-scene.info or xbox-scene discord server for help!</DIV>
 
-<DIV>
-<FORM METHOD="POST" ENCTYPE="multipart/form-data" ACTION="/0">
-Select BIOS File: <INPUT TYPE="file" NAME="bios">
-<INPUT TYPE="submit" VALUE="Upload and Flash">
-</FORM>
-</DIV>
+<DIV><FORM METHOD="POST" ENCTYPE="multipart/form-data" ACTION="/0"> Select BIOS File: <INPUT TYPE="file" NAME="bios"> <INPUT TYPE="submit" VALUE="Upload and Flash"> </FORM></DIV>
 
-<DIV>
-<B>Xecuter 3 Bios Bank Switches</B><BR>
-</DIV>
-<DIV>
-1MB Bios Banks<BR>
-Bank 1234: on on off off<BR>
-Bank 5678: off on off off
-</DIV>
-<DIV>
-When switch is disconnected the X3 defaults to 1MB Bios (Banks 1234)
-</DIV>
+<DIV><B>Xecuter 3 bank switches:</B> 1MB bank 1234 = on on off off, 1MB bank 5678 = off on off off. With the switch disconnected the X3 defaults to 1MB bank 1234.</DIV>
+<DIV><B>Release notes</B></DIV>
+<DIV><B>Changes from FlashBIOS 3.0.x:</B></DIV>
+<DIV style="text-align: left; display: inline-block"><UL>
+<LI>Xecuter 3: 2MB images (for example PrometheOS) are flashed across the whole chip, no matter what the bank switch is set to. Smaller images still flash to the appropriately set bank switch as desired.</LI>
+<LI>Xecuter 3: the boot screen shows the bank switch and software bank settings</LI>
+<LI>The boot screen shows the flash chip with its manufacturer and device IDs, and keeps the system info visible under the menu</LI>
+<LI>Flashing from HDD compares the flash with the file first and shows which 64K blocks differ</LI>
+<LI>Flashing no longer hangs if the chip times out on a byte</LI>
+<LI>The console powers off after flashing, so the new BIOS starts from a cold boot</LI>
+<LI>HDTV: fixed blue showing as green on Conexant (v1.0-1.3) and Focus (v1.4) consoles</LI>
+<LI>HDTV: added 480p for Xcalibur (v1.6) consoles</LI>
+<LI>Network flashing: accepts 2MB images, refuses oversized uploads and no longer crashes on a malformed upload</LI>
+<LI>Removed the EEPROM flashing options</LI>
+</UL></DIV>
 </BODY>
 </HTML>

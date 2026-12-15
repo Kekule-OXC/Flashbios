@@ -226,12 +226,73 @@ bool BootFlashUserInterface(void * pvoidObjectFlash, ENUM_EVENTS ee, DWORD dwPos
 }
 
 
+// Xecuter 3: an image that goes past the first 1MB (a 2MB image) needs the whole chip,
+// so the switches are overridden with the 2MB software bank. Smaller images are
+// written to the bank the switches (or the software bank in use) select, as before 3.5.
+static bool X3NeedsWholeChip(DWORD dwStartOffset, DWORD dwLength)
+{
+	return (IoInputByte(0xf500)==0xe1) && (dwStartOffset+dwLength > 1024*1024);
+}
+
+// Compare the flash with a file before flashing: count the differing bytes, show the
+// first one and a map of the 64K blocks that differ (a space between 256K banks).
+// For a 2MB image on an Xecuter 3 the whole 2MB is selected (F502 0x8E) while reading, as for flashing.
+void BootFlashCompare(BYTE *pbFile, DWORD dwStartOffset, DWORD dwLength)
+{
+	volatile BYTE *pbFlash=(volatile BYTE *)LPCFlashadress;
+	char sz[48];
+	int n=0;
+	DWORD dw, dwDiff=0, dwFirst=0;
+	BYTE bFlash=0, bFile=0, bX3Status=0, bBlockDiff=0;
+	bool fX3=X3NeedsWholeChip(dwStartOffset, dwLength);
+
+	if(fX3) { bX3Status=IoInputByte(0xf502); IoOutputByte(0xf502, 0x8e); }
+	for(dw=0; dw<dwLength; dw++) {
+		BYTE b=pbFlash[dwStartOffset+dw];
+		if(b!=pbFile[dw]) {
+			if(!dwDiff) { dwFirst=dwStartOffset+dw; bFlash=b; bFile=pbFile[dw]; }
+			dwDiff++; bBlockDiff=1;
+		}
+		if((((dwStartOffset+dw+1)&0xffff)==0) || (dw+1==dwLength)) { // end of a 64K block
+			if(n<(int)sizeof(sz)-3) {
+				if(n && (((dwStartOffset+dw)>>16)&3)==0) sz[n++]=' ';
+				sz[n++]=bBlockDiff?'X':'.';
+			}
+			bBlockDiff=0;
+		}
+	}
+	sz[n]='\0';
+	if(fX3) IoOutputByte(0xf502, bX3Status);
+
+	VIDEO_ATTR=0xffc8c8c8;
+	printk("Flash vs file: ");
+	VIDEO_ATTR=0xffc8c800;
+	if(!dwDiff) {
+		printk("identical\n");
+	} else {
+		printk("%d bytes differ, first at 0x%x (flash %02x, file %02x)\n", dwDiff, dwFirst, bFlash, bFile);
+		printk("64K blocks from 0x%x (X = differs): %s\n", dwStartOffset, sz);
+	}
+}
+
 int BootReflashAndReset(BYTE *pbNewData, DWORD dwStartOffset, DWORD dwLength)
 {
 	OBJECT_FLASH of;
 	bool fMore=true;
+	bool fX3=false;
+	BYTE bX3Status=0;
 
-	
+	// Xecuter 3: the CPLD only passes the address lines its bank select allows, so with
+	// the switches on a 1MB (or smaller) bank the 2nd MB of a 2MB image aliases onto the
+	// 1st and programming stalls halfway. For a 2MB image do what the X3 BIOS does: save
+	// F502, select the whole 2MB through the software bank (0x8E), restore it after flashing.
+	// Smaller images go to the bank the switches select.
+	if(X3NeedsWholeChip(dwStartOffset, dwLength)) {
+		fX3=true;
+		bX3Status=IoInputByte(0xf502);
+		IoOutputByte(0xf502, 0x8e);
+	}
+
 	// prep our flash object with start address and params
 	of.m_pbMemoryMappedStartAddress=(BYTE *)LPCFlashadress;
 	of.m_dwStartOffset=dwStartOffset;
@@ -290,6 +351,8 @@ int BootReflashAndReset(BYTE *pbNewData, DWORD dwStartOffset, DWORD dwLength)
 
 	// okay, try to restart by cycling power
 
+	if(fX3) IoOutputByte(0xf502, bX3Status); // back to the bank it booted with
+
 
 #define XBOX_SMB_IO_BASE 0xC000
 #define XBOX_SMB_HOST_ADDRESS       (0x4 + XBOX_SMB_IO_BASE)
@@ -307,7 +370,7 @@ int BootReflashAndReset(BYTE *pbNewData, DWORD dwStartOffset, DWORD dwLength)
 
         IoOutputWord(XBOX_SMB_HOST_ADDRESS, ((XBOX_PIC_ADDRESS) << 1));
         IoOutputByte(XBOX_SMB_HOST_COMMAND, SMC_CMD_POWER);
-        IoOutputWord(XBOX_SMB_HOST_DATA, SMC_SUBCMD_POWER_RESET);
+        IoOutputWord(XBOX_SMB_HOST_DATA, SMC_SUBCMD_POWER_OFF); // power off, so the new BIOS first runs from a cold boot
         IoOutputWord(XBOX_SMB_IO_BASE, IoInputWord(XBOX_SMB_IO_BASE));
         IoOutputByte(XBOX_SMB_GLOBAL_ENABLE, 0x0a);
 

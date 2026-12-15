@@ -116,15 +116,21 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS * pcurrentvideomod
 	
 	if (video_encoder==ENCODER_XCALIBUR) {
 		MMIO_H_OUT32(riva.PRAMDAC,0,0x880,0x21101100);
-		
-		//Leave it in YUV for Xcalibur 
+	}
+	else {
+		MMIO_H_OUT32(riva.PRAMDAC,0,0x880,0);
+	}
+
+	// YUV for Xcalibur, and for Conexant/Focus in HDTV (component/HDMI) mode as
+	// edlf/xblast does: Conexant HDTV takes YUV in (0xC6=0x9C), Focus uses YUV matrix bypass (0x92 bit2).
+	// Feeding it RGB there turns blue green.
+	if (video_encoder==ENCODER_XCALIBUR || (av_type==AV_HDTV && (video_encoder==ENCODER_CONEXANT || video_encoder==ENCODER_FOCUS))) {
 		MMIO_H_OUT32(riva.PRAMDAC,0,0x630,0x2);
 		MMIO_H_OUT32(riva.PRAMDAC,0,0x84c,0x00801080);
 		MMIO_H_OUT32(riva.PRAMDAC,0,0x8c4,0x40801080);
 	}
 	else {
-		MMIO_H_OUT32(riva.PRAMDAC,0,0x880,0);	 
-		//Other encoders use RGB	
+		//Other encoders/modes use RGB
 		MMIO_H_OUT32(riva.PRAMDAC,0,0x630,0x0);
 		MMIO_H_OUT32(riva.PRAMDAC,0,0x84c,0x0);
 		MMIO_H_OUT32(riva.PRAMDAC,0,0x8c4,0x0);
@@ -175,6 +181,18 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS * pcurrentvideomod
 				encoder_ok = conexant_calc_hdtv_mode(hdtv_mode, pll_int, newmode.encoder_mode);
 			else if (video_encoder == ENCODER_FOCUS)
 				encoder_ok = focus_calc_hdtv_mode(hdtv_mode, pll_int, newmode.encoder_mode);
+			else if (video_encoder == ENCODER_XCALIBUR) {
+				// 1.6 (Xcalibur) 480p, GPU totals as in XBlast. The encoder
+				// registers are loaded in the Xcalibur block further down.
+				gpu.nvhtotal = 779;
+				gpu.nvvtotal = 524;
+				// HDMI adapters/TVs overscan 480p; keep text inside the visible
+				// area, same margins as the SDTV modes
+				pcurrentvideomodedetails->m_dwMarginXInPixelsRecommended=60;
+				pcurrentvideomodedetails->m_dwMarginYInLinesRecommended=40;
+				gpu.crtcvtotal = gpu.nvvtotal;
+				encoder_ok = 1;
+			}
 		}
 		else {
 			//VGA or VGA_SOG
@@ -335,7 +353,14 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS * pcurrentvideomod
 		WriteToSMBus(0x70,0,4,0x00000000);
 
 		MMIO_H_OUT32(riva.PRAMDAC, 0, 0x630, 0x2);
-		if ( tv_encoding == TV_ENC_PALBDGHI) {
+		if (av_type == AV_HDTV) {
+			// Component / HDMI adapter: 480p, all 0x90 registers in order (as XBlast does)
+			for (i=0; i<XCAL_HDTV_REG_COUNT; i++) {
+				WriteToSMBus(0x70,i,4,xcal_hdtv_480p[i]);
+				wait_us(500);
+			}
+		}
+		else if ( tv_encoding == TV_ENC_PALBDGHI) {
 			/* Encoder registers */
 			for (i=0; i<(sizeof(xcal_video_register_sequence)); i++) {
 				WriteToSMBus(0x70,xcal_video_register_sequence[i],4,xcal_composite_pal[i]);
